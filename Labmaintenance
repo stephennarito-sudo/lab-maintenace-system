@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab Maintenance Request System</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; margin: 0; padding: 0; }
+    body { background: #eef2f5; padding: 15px; max-width: 900px; margin: 0 auto; }
+    h1 { color: #1e3a8a; text-align: center; margin-bottom: 20px; }
+    h2 { color: #2563eb; margin-bottom: 15px; }
+    .screen { display: none; }
+    .screen.active { display: block; }
+    .card { background: white; 
+                : 20px; border-radius: 10px; margin-bottom: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    input, select, textarea, button { width: 100%; padding: 10px; margin: 8px 0; border-radius: 5px; border: 1px solid #ccc; font-size: 15px; }
+    button { background: #2563eb; color: white; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #1d4ed8; }
+    .btn-red { background: #dc2626; }
+    .btn-green { background: #16a34a; }
+    .btn-gray { background: #6b7280; }
+    .status { padding: 4px 8px; border-radius: 4px; color: white; font-size: 13px; }
+    .pending { background: #f59e0b; }
+    .review { background: #3b82f6; }
+    .progress { background: #8b5cf6; }
+    .parts { background: #f97316; }
+    .resolved { background: #10b981; }
+    .closed { background: #6b7280; }
+    .req-item { border-bottom: 1px solid #eee; padding: 12px 0; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 15px; flex-wrap: wrap; }
+    .tab-btn { flex: 1; min-width: 100px; }
+    .solved-by { color: #16a34a; font-weight: bold; }
+    .main-menu { text-align: center; padding: 30px 0; }
+    .menu-btn { max-width: 300px; margin: 10px; padding: 15px; font-size: 18px; }
+    .proof-img { max-width: 200px; border-radius: 5px; margin: 8px 0; border: 1px solid #ddd; }
+  </style>
+</head>
+<body>
+
+<!-- 🏠 MAIN MENU -->
+<div id="mainMenu" class="screen active">
+  <h1>🔧 Laboratory Room Maintenance Request System</h1>
+  <div class="card main-menu">
+    <h2>Select Your System</h2>
+    <button class="menu-btn" onclick="showScreen('studentLoginScreen')">🎓 STUDENT SYSTEM</button>
+    <button class="menu-btn" onclick="showScreen('staffLoginScreen')">👩‍🏫 STAFF SYSTEM</button>
+  </div>
+</div>
+
+<!-- 🎓 STUDENT LOGIN -->
+<div id="studentLoginScreen" class="screen">
+  <h1>🎓 STUDENT SYSTEM</h1>
+  <div class="card">
+    <h2>Student Login</h2>
+    <input type="text" id="sUserName" placeholder="Your Full Name">
+    <input type="text" id="sStudentId" placeholder="Student ID Number">
+    <button onclick="studentLogin()">Enter Student System</button>
+    <button class="btn-gray" onclick="showScreen('mainMenu')">← Back to Main Menu</button>
+  </div>
+</div>
+
+<!-- 📋 STUDENT MAIN -->
+<div id="studentMainScreen" class="screen">
+  <h1>🎓 STUDENT SYSTEM</h1>
+  <div class="card">
+    <h2>Welcome, <span id="stName"></span></h2>
+    <p><strong>Student ID:</strong> <span id="stId"></span></p>
+    <button class="btn-red" onclick="logoutStudent()">Logout</button>
+  </div>
+
+  <div class="card">
+    <h3>📤 Submit Maintenance Request</h3>
+    <select id="labRoom">
+      <option value="">Select Laboratory Room</option>
+      <option>ITE Lab 1</option><option>ITE Lab 2</option><option>ITE Lab 3</option>
+      <option>ITE Lab 4</option><option>ITE Lab 5</option><option>Main Lab</option>
+    </select>
+    <textarea id="probDesc" placeholder="Describe the problem..." rows="4"></textarea>
+    <input type="file" id="photoUpload" accept="image/*">
+    <button onclick="submitRequest()">Submit Request</button>
+  </div>
+
+  <div class="card">
+    <h3>📋 My Requests</h3>
+    <div id="myReqList"></div>
+  </div>
+</div>
+
+<!-- 👩‍🏫 STAFF LOGIN -->
+<div id="staffLoginScreen" class="screen">
+  <h1>👩‍🏫 STAFF SYSTEM</h1>
+  <div class="card">
+    <h2>Staff Login</h2>
+    <input type="text" id="fStaffName" placeholder="Your Full Name">
+    <input type="password" id="fStaffPass" placeholder="Password">
+    <p style="font-size:12px; color:#666">Default password: <strong>staff123</strong></p>
+    <button onclick="staffLogin()">Enter Staff System</button>
+    <button class="btn-gray" onclick="showScreen('mainMenu')">← Back to Main Menu</button>
+  </div>
+</div>
+
+<!-- 📊 STAFF MAIN -->
+<div id="staffMainScreen" class="screen">
+  <h1>👩‍🏫 STAFF SYSTEM</h1>
+  <div class="card">
+    <h2>Welcome, <span id="staffName"></span></h2>
+    <button class="btn-red" onclick="logoutStaff()">Logout</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn" onclick="filterRequests('all')">All</button>
+    <button class="tab-btn" onclick="filterRequests('pending')">Pending</button>
+    <button class="tab-btn" onclick="filterRequests('active')">Active</button>
+    <button class="tab-btn" onclick="filterRequests('resolved')">Resolved</button>
+  </div>
+
+  <div class="card">
+    <h3>📊 All Maintenance Requests</h3>
+    <div id="allReqList"></div>
+  </div>
+</div>
+
+<script>
+let requests = JSON.parse(localStorage.getItem('labRequests') || '[]');
+let currentStudent = null;
+let currentStaff = null;
+
+const statuses = ['Pending', 'Under Review', 'In Progress', 'For Parts/Materials', 'Resolved', 'Closed'];
+const statusClass = {
+  'Pending': 'pending', 'Under Review': 'review', 'In Progress': 'progress',
+  'For Parts/Materials': 'parts', 'Resolved': 'resolved', 'Closed': 'closed'
+};
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ========== 🎓 STUDENT ==========
+function studentLogin() {
+  const name = document.getElementById('sUserName').value.trim();
+  const id = document.getElementById('sStudentId').value.trim();
+  if (!name || !id) return alert('⚠️ Fill all fields!');
+  currentStudent = { name, id };
+  document.getElementById('stName').textContent = name;
+  document.getElementById('stId').textContent = id;
+  showScreen('studentMainScreen');
+  renderStudentRequests();
+}
+
+function logoutStudent() {
+  currentStudent = null;
+  document.getElementById('sUserName').value = '';
+  document.getElementById('sStudentId').value = '';
+  showScreen('mainMenu');
+}
+
+function submitRequest() {
+  const room = document.getElementById('labRoom').value;
+  const desc = document.getElementById('probDesc').value.trim();
+  const photoInput = document.getElementById('photoUpload');
+  
+  if (!room || !desc) return alert('⚠️ Fill room & description!');
+
+  // ✅ Read & convert image to base64
+  if (photoInput.files && photoInput.files[0]) {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      saveNewRequest(room, desc, e.target.result);
+    };
+    reader.readAsDataURL(photoInput.files[0]);
+  } else {
+    saveNewRequest(room, desc, ''); // No photo
+  }
+}
+
+function saveNewRequest(room, desc, photoData) {
+  requests.unshift({
+    id: Date.now(),
+    studentName: currentStudent.name,
+    studentId: currentStudent.id,
+    room,
+    description: desc,
+    photo: photoData, // ✅ Image saved
+    status: 'Pending',
+    remarks: '',
+    solvedBy: '',
+    solvedDate: '',
+    timestamp: new Date().toLocaleString()
+  });
+  saveData();
+  document.getElementById('labRoom').value = '';
+  document.getElementById('probDesc').value = '';
+  document.getElementById('photoUpload').value = '';
+  renderStudentRequests();
+  alert('✅ Request submitted with photo!');
+}
+
+function renderStudentRequests() {
+  const myReqs = requests.filter(r => r.studentId === currentStudent.id);
+  document.getElementById('myReqList').innerHTML = myReqs.length 
+    ? myReqs.map(r => renderCard(r, false)).join('')
+    : '<p style="color:#666">No requests yet.</p>';
+}
+
+// ========== 👩‍🏫 STAFF ==========
+function staffLogin() {
+  const name = document.getElementById('fStaffName').value.trim();
+  const pass = document.getElementById('fStaffPass').value;
+  if (!name || !pass) return alert('⚠️ Fill all fields!');
+  if (pass !== 'staff123') return alert('❌ Wrong password!');
+  currentStaff = { name };
+  document.getElementById('staffName').textContent = name;
+  showScreen('staffMainScreen');
+  renderStaffRequests('all');
+}
+
+function logoutStaff() {
+  currentStaff = null;
+  document.getElementById('fStaffName').value = '';
+  document.getElementById('fStaffPass').value = '';
+  showScreen('mainMenu');
+}
+
+function renderStaffRequests(filter) {
+  let list = requests;
+  if (filter === 'pending') list = requests.filter(r => ['Pending','Under Review'].includes(r.status));
+  else if (filter === 'active') list = requests.filter(r => ['In Progress','For Parts/Materials'].includes(r.status));
+  else if (filter === 'resolved') list = requests.filter(r => ['Resolved','Closed'].includes(r.status));
+  
+  document.getElementById('allReqList').innerHTML = list.length 
+    ? list.map(r => renderCard(r, true)).join('')
+    : '<p style="color:#666">No requests.</p>';
+}
+
+function filterRequests(type) {
+  renderStaffRequests(type);
+}
+
+function updateStatus(id, newStatus) {
+  const req = requests.find(r => r.id === id);
+  if (req) {
+    req.status = newStatus;
+    if ((newStatus === 'Resolved' || newStatus === 'Closed') && !req.solvedBy) {
+      req.solvedBy = currentStaff.name;
+      req.solvedDate = new Date().toLocaleString();
+    }
+    saveData();
+    renderStaffRequests('all');
+  }
+}
+
+function addRemark(id) {
+  const text = document.getElementById(`remark-${id}`).value.trim();
+  const req = requests.find(r => r.id === id);
+  if (req && text) {
+    req.remarks = text;
+    saveData();
+    renderStaffRequests('all');
+  }
+}
+
+function deleteRequest(id) {
+  if (confirm('Delete this request?')) {
+    requests = requests.filter(r => r.id !== id);
+    saveData();
+    renderStaffRequests('all');
+  }
+}
+
+// ========== SHARED ==========
+function renderCard(req, isStaff) {
+  return `
+    <div class="req-item">
+      <p><strong>ID:</strong> ${req.id}</p>
+      <p><strong>Student:</strong> ${req.studentName}</p>
+      <p><strong>ID No.:</strong> ${req.studentId}</p>
+      <p><strong>Room:</strong> ${req.room}</p>
+      <p><strong>Problem:</strong> ${req.description}</p>
+      ${req.photo ? `<p><strong>📷 Photo Evidence:</strong><br><img src="${req.photo}" class="proof-img" alt="Problem photo"></p>` : ''}
+      <p><strong>Status:</strong> <span class="status ${statusClass[req.status]}">${req.status}</span></p>
+      ${(req.status==='Resolved'||req.status==='Closed') ? `
+        <p class="solved-by">✅ Solved by: ${req.solvedBy}</p>
+        <p><strong>Date Solved:</strong> ${req.solvedDate}</p>
+      ` : ''}
+      <p><strong>Submitted:</strong> ${req.timestamp}</p>
+      ${req.remarks ? `<p><strong>Remarks:</strong> ${req.remarks}</p>` : ''}
+      ${isStaff ? `
+        <select onchange="updateStatus(${req.id}, this.value)">
+          ${statuses.map(s=>`<option ${req.status===s?'selected':''}>${s}</option>`).join('')}
+        </select>
+        <input type="text" placeholder="Add remark" id="remark-${req.id}">
+        <button onclick="addRemark(${req.id})" class="btn-green">Save</button>
+        <button onclick="deleteRequest(${req.id})" class="btn-red">Delete</button>
+      ` : ''}
+    </div>
+  `;
+}
+
+function saveData() {
+  localStorage.setItem('labRequests', JSON.stringify(requests));
+}
+</script>
+
+</body>
+</html>
+
